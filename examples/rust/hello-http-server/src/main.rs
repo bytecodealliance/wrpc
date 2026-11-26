@@ -3,7 +3,6 @@ use std::net::SocketAddr;
 use anyhow::Context as _;
 use axum::Router;
 use axum::body::Body;
-use axum::http::StatusCode;
 use axum::response::{IntoResponse as _, Response};
 use axum::routing::post;
 use clap::Parser;
@@ -11,7 +10,7 @@ use http_body_util::BodyExt as _;
 use tokio::net::TcpListener;
 use tokio::signal;
 use tracing::{error, warn};
-use wrpc::{Header, ServeError};
+use wrpc::ServeError;
 
 mod bindings {
     wrpc::generate!({
@@ -39,36 +38,25 @@ impl bindings::exports::wrpc_examples::hello::handler::Handler for Handler {
 }
 
 async fn serve(body: Body) -> Response {
-    let (Header { instance, name }, req) = match wrpc::http::accept(body).await {
-        Ok(req) => req,
-        Err(err) => {
-            warn!(?err, "failed to accept invocation");
-            return StatusCode::BAD_REQUEST.into_response();
-        }
-    };
-    let Ok(fut) = bindings::handle(&Handler, &instance, &name, req) else {
-        warn!(instance, name, "function is not exported");
-        return StatusCode::NOT_FOUND.into_response();
-    };
-    match fut.await {
+    match wrpc::http::serve(body, &bindings::Exports(Handler)).await {
         Ok(res) => res.map(|body| {
             Body::new(body.map_err(|err| {
-                match err {
-                    ServeError::Request(..) => warn!(?err, "failed to serve invocation"),
-                    ServeError::Unread | ServeError::Handler(..) | ServeError::Response(..) => {
-                        error!(?err, "failed to serve invocation");
-                    }
+                if let ServeError::Request(..) = err {
+                    warn!(?err, "failed to serve invocation");
+                } else {
+                    error!(?err, "failed to serve invocation");
                 }
                 err
             }))
         }),
-        Err(err @ ServeError::Request(..)) => {
-            warn!(?err, "failed to serve invocation");
-            StatusCode::BAD_REQUEST.into_response()
-        }
-        Err(err @ (ServeError::Unread | ServeError::Handler(..) | ServeError::Response(..))) => {
-            error!(?err, "failed to serve invocation");
-            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        Err(err) => {
+            let status = wrpc::http::error_status(&err);
+            if status.is_client_error() {
+                warn!(?err, "failed to serve invocation");
+            } else {
+                error!(?err, "failed to serve invocation");
+            }
+            status.into_response()
         }
     }
 }

@@ -31,7 +31,7 @@ use tracing_subscriber::util::SubscriberInitExt as _;
 use url::Url;
 use uuid::Uuid;
 use web_transport_quinn::{Request, SessionError, WebTransportError};
-use wrpc::{Framed, Header, Listener, ResourceBorrow, ResourceOwn};
+use wrpc::{Framed, Listener, ResourceBorrow, ResourceOwn};
 use wrpc_wasi_keyvalue::exports::wasi::keyvalue::store;
 
 pub type Result<T, E = store::Error> = core::result::Result<T, E>;
@@ -507,29 +507,8 @@ async fn serve_conn(handler: Handler, conn: quinn::Incoming) -> anyhow::Result<(
         };
         let handler = handler.clone();
         spawn(async move {
-            let mut lis = Listener::new(tx, rx);
-            loop {
-                let (Header { instance, name }, srv) = match lis.accept().await {
-                    Ok(Some(next)) => next,
-                    Ok(None) => return,
-                    Err(err) => {
-                        warn!(?err, "failed to read invocation header");
-                        return;
-                    }
-                };
-                let fut = match store::handle_interface(&handler, &instance, &name, srv) {
-                    Ok(fut) => fut,
-                    Err(..) => {
-                        warn!(instance, func = name, "function is not exported");
-                        return;
-                    }
-                };
-                debug!("invocation accepted");
-                if let Err(err) = fut.await {
-                    warn!(?err, "failed to handle invocation");
-                    return;
-                }
-                info!("invocation successfully handled");
+            if let Err(err) = Listener::new(tx, rx).serve(&store::Exports(handler)).await {
+                warn!(?err, "failed to serve stream");
             }
         });
     }

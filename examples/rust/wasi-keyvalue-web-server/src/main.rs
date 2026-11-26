@@ -9,13 +9,11 @@ use clap::Parser;
 use rcgen::{CertifiedKey, generate_simple_self_signed};
 use rustls::pki_types::PrivatePkcs8KeyDer;
 use rustls::version::TLS13;
-use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::task::JoinSet;
 use tokio::{select, signal, spawn};
-use tracing::{debug, error, info, warn};
+use tracing::warn;
 use web_transport_quinn::quinn::crypto::rustls::QuicServerConfig;
 use web_transport_quinn::{Request, SessionError, WebTransportError, quinn};
-use wrpc::{Header, Listener};
+use wrpc::Listener;
 
 #[derive(Parser, Debug)]
 #[command(author, version, about, long_about = None)]
@@ -25,23 +23,8 @@ struct Args {
     addr: SocketAddr,
 }
 
-async fn serve(
-    handler: wrpc_wasi_keyvalue_mem::Handler,
-    tx: impl AsyncWrite + Send + Unpin,
-    rx: impl AsyncRead + Send + Unpin,
-) -> anyhow::Result<()> {
-    let mut lis = Listener::new(tx, rx);
-    while let Some((Header { instance, name }, srv)) = lis.accept().await? {
-        let Ok(fut) = wrpc_wasi_keyvalue::handle(&handler, &instance, &name, srv) else {
-            bail!("`{instance}#{name}` is not exported");
-        };
-        fut.await?;
-    }
-    Ok(())
-}
-
 async fn serve_conn(
-    handler: wrpc_wasi_keyvalue_mem::Handler,
+    exports: wrpc_wasi_keyvalue::Exports<wrpc_wasi_keyvalue_mem::Handler>,
     conn: quinn::Incoming,
 ) -> anyhow::Result<()> {
     let conn = conn.await.context("failed to accept QUIC connection")?;
@@ -58,12 +41,10 @@ async fn serve_conn(
             Err(SessionError::WebTransportError(WebTransportError::Closed(0, ..))) => return Ok(()),
             Err(err) => return Err(err).context("failed to accept stream"),
         };
-        let handler = handler.clone();
+        let exports = exports.clone();
         spawn(async move {
-            if let Err(err) = serve(handler, tx, rx).await {
+            if let Err(err) = Listener::new(tx, rx).serve(&exports).await {
                 warn!(?err, "failed to serve stream");
-            } else {
-                info!("stream successfully served");
             }
         });
     }
@@ -99,30 +80,22 @@ async fn main() -> anyhow::Result<()> {
     conf.transport_config(Arc::new(transport));
     let ep = quinn::Endpoint::server(conf, addr).context("failed to create server endpoint")?;
 
-    let handler = wrpc_wasi_keyvalue_mem::Handler::default();
+    let exports = wrpc_wasi_keyvalue::Exports(wrpc_wasi_keyvalue_mem::Handler::default());
     let shutdown = signal::ctrl_c();
     let mut shutdown = pin!(shutdown);
-    let mut tasks = JoinSet::new();
     loop {
-        select! {
-            conn = ep.accept() => {
-                let Some(conn) = conn else {
-                    bail!("endpoint closed");
-                };
-                debug!("connection accepted");
-                let handler = handler.clone();
-                tasks.spawn(async move {
-                    if let Err(err) = serve_conn(handler, conn).await {
-                        warn!(?err, "failed to serve connection");
-                    }
-                });
-            }
-            Some(res) = tasks.join_next() => {
-                if let Err(err) = res {
-                    error!(?err, "failed to join task");
-                }
-            }
+        let conn = select! {
+            conn = quinn::Endpoint::accept(&ep) => conn,
             res = &mut shutdown => return res.context("failed to listen for ^C"),
-        }
+        };
+        let Some(conn) = conn else {
+            bail!("endpoint closed");
+        };
+        let exports = exports.clone();
+        spawn(async move {
+            if let Err(err) = serve_conn(exports, conn).await {
+                warn!(?err, "failed to serve connection");
+            }
+        });
     }
 }
