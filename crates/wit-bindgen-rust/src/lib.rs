@@ -557,6 +557,30 @@ where
             _ => ::core::unreachable!(),
         }}
     }})
+}}
+
+/// Exports of the world, served by the wrapped handler
+#[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+pub struct Exports<H__>(pub H__);
+
+impl<H__> {wrpc_core}::Exports for Exports<H__>
+where
+    H__: {bound} + ::core::marker::Send + ::core::marker::Sync + ::core::clone::Clone,
+{{
+    fn handle<S__>(
+        &self,
+        instance: &str,
+        func: &str,
+        srv: S__,
+    ) -> ::core::result::Result<
+        impl ::core::future::Future<Output = ::core::result::Result<S__::Output, {wrpc_core}::ServeError>> + ::core::marker::Send + use<H__, S__>,
+        S__,
+    >
+    where
+        S__: {wrpc_core}::Serve + ::core::marker::Send,
+    {{
+        handle(&self.0, instance, func, srv)
+    }}
 }}"#
         );
     }

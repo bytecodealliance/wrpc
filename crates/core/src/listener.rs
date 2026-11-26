@@ -3,10 +3,13 @@
 use core::mem;
 
 use futures::TryStreamExt as _;
-use tokio::io::AsyncRead;
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_util::codec::{FramedRead, FramedWrite};
 
-use crate::{FrameDecoder, FrameEncoder, Framed, Header, HeaderDecodeError, HeaderDecoder};
+use crate::{
+    Exports, FrameDecoder, FrameEncoder, Framed, HandleError, Header, HeaderDecodeError,
+    HeaderDecoder,
+};
 
 #[derive(Debug)]
 enum State<I, O> {
@@ -82,5 +85,20 @@ impl<I, O> Listener<I, O> {
             return Ok(None);
         };
         Ok(Some((header, io)))
+    }
+
+    /// Serves the invocations with `exports` until `rx` reaches EOF or one of them fails
+    pub async fn serve(mut self, exports: impl Exports) -> Result<(), HandleError>
+    where
+        I: AsyncRead + Unpin + Send,
+        O: AsyncWrite + Unpin + Send,
+    {
+        while let Some((header, srv)) = self.accept().await? {
+            let Ok(fut) = exports.handle(&header.instance, &header.name, srv) else {
+                return Err(HandleError::NotExported(header));
+            };
+            fut.await?;
+        }
+        Ok(())
     }
 }

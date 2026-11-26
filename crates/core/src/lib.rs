@@ -25,7 +25,8 @@
 //! [`AsyncRead`](tokio::io::AsyncRead) byte stream pair. [`transmit()`] and [`receive()`] layer
 //! the wRPC [framing](FrameDecoder) protocol on top of it to multiplex the asynchronous values nested in
 //! parameters and results, which encoders [Transmit] and decoders [Receive]. [`Listener`]
-//! accepts the invocations sent over a byte stream pair one after another.
+//! accepts the invocations sent over a byte stream pair one after another,
+//! [`Listener::serve`] serves all of them with [`Exports`], such as those of generated bindings.
 //!
 //! Received asynchronous values are not buffered: until the consumer of a `future` or `stream`
 //! takes the data received for it, nothing else of its invocation is received. Consume all of
@@ -57,7 +58,7 @@ pub use invoke::{Invocation, Invoke, InvokeError, invoke};
 pub use listener::Listener;
 pub use mux::{Receipt, Transmission, receive, transmit};
 pub use pack::{PackError, UnpackError, pack, pack_with, unpack, unpack_with};
-pub use serve::{Serve, ServeError, serve};
+pub use serve::{Exports, HandleError, Serve, ServeError, serve};
 pub use value::*;
 
 use core::error::Error;
