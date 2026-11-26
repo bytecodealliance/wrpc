@@ -122,11 +122,47 @@ where
     }};
     ::core::result::Result::Ok(serve__(::core::clone::Clone::clone(handler), func, srv))
 }}
-
-pub(crate) fn lookup__(instance: &str, func: &str) -> ::core::option::Option<usize> {{
-    match (instance, func) {{"#,
+"#,
             resource_traits = trait_names.join(""),
             wrpc_core = self.r#gen.wrpc_core_path(),
+        );
+        if let Identifier::Interface(..) = identifier {
+            uwrite!(
+                self.src,
+                r#"
+/// Exports of the interface, served by the wrapped handler
+#[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+pub struct Exports<H__>(pub H__);
+
+impl<H__> {wrpc_core}::Exports for Exports<H__>
+where
+    H__: Handler{resource_traits} + ::core::marker::Send + ::core::marker::Sync + ::core::clone::Clone,
+{{
+    fn handle<S__>(
+        &self,
+        instance: &str,
+        func: &str,
+        srv: S__,
+    ) -> ::core::result::Result<
+        impl ::core::future::Future<Output = ::core::result::Result<S__::Output, {wrpc_core}::ServeError>> + ::core::marker::Send + use<H__, S__>,
+        S__,
+    >
+    where
+        S__: {wrpc_core}::Serve + ::core::marker::Send,
+    {{
+        handle_interface(&self.0, instance, func, srv)
+    }}
+}}
+"#,
+                resource_traits = trait_names.join(""),
+                wrpc_core = self.r#gen.wrpc_core_path(),
+            );
+        }
+        uwrite!(
+            self.src,
+            r#"
+pub(crate) fn lookup__(instance: &str, func: &str) -> ::core::option::Option<usize> {{
+    match (instance, func) {{"#
         );
         for (i, func) in funcs_to_export.iter().enumerate() {
             uwrite!(

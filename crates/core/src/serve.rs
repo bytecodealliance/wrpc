@@ -10,8 +10,8 @@ use tokio_util::codec::{Decoder, Encoder, FramedRead, FramedWrite};
 use tracing::{Instrument as _, debug, trace};
 
 use crate::{
-    Codec, Decode, Encode, FrameDecoder, FrameEncoder, Framed, Receive, ReceiveError, Transmit,
-    receive, transmit,
+    Codec, Decode, Encode, FrameDecoder, FrameEncoder, Framed, Header, HeaderDecodeError, Receive,
+    ReceiveError, Transmit, receive, transmit,
 };
 
 /// Error of serving an invocation, by the side at fault
@@ -200,4 +200,78 @@ where
     Fut: Future<Output = std::io::Result<R>> + Send,
 {
     srv.serve_with(Codec::<R::Encoder, P::Decoder>::default(), f)
+}
+
+/// Functions exported by a server, such as a world's handler wrapped in the `Exports` of its
+/// generated bindings
+pub trait Exports {
+    /// Serves an invocation of function `func` of `instance` using `srv`, or returns `srv` if the
+    /// function is not exported
+    fn handle<T>(
+        &self,
+        instance: &str,
+        func: &str,
+        srv: T,
+    ) -> Result<impl Future<Output = Result<T::Output, ServeError>> + Send + use<Self, T>, T>
+    where
+        T: Serve + Send;
+}
+
+impl<'a, E: Exports + ?Sized> Exports for &'a E {
+    fn handle<T>(
+        &self,
+        instance: &str,
+        func: &str,
+        srv: T,
+    ) -> Result<impl Future<Output = Result<T::Output, ServeError>> + Send + use<'a, E, T>, T>
+    where
+        T: Serve + Send,
+    {
+        (**self).handle(instance, func, srv)
+    }
+}
+
+/// Error of handling an invocation with [`Exports`]
+#[derive(Debug)]
+pub enum HandleError {
+    /// Receiving the invocation header failed
+    Header(HeaderDecodeError),
+    /// The invoked function is not exported
+    NotExported(Header),
+    /// Serving the invocation failed
+    Serve(ServeError),
+}
+
+impl fmt::Display for HandleError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Header(..) => f.write_str("failed to receive invocation header"),
+            Self::NotExported(Header { instance, name }) => {
+                write!(f, "`{instance}#{name}` is not exported")
+            }
+            Self::Serve(..) => f.write_str("failed to serve invocation"),
+        }
+    }
+}
+
+impl Error for HandleError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Header(err) => Some(err),
+            Self::NotExported(..) => None,
+            Self::Serve(err) => Some(err),
+        }
+    }
+}
+
+impl From<HeaderDecodeError> for HandleError {
+    fn from(err: HeaderDecodeError) -> Self {
+        Self::Header(err)
+    }
+}
+
+impl From<ServeError> for HandleError {
+    fn from(err: ServeError) -> Self {
+        Self::Serve(err)
+    }
 }

@@ -82,7 +82,7 @@ mod echo {
         });
     }
 
-    pub use bindings::handle;
+    pub use bindings::{Exports, handle};
 
     use bindings::exports::wrpc_test::js::echo::{Asyncs, Handler, Values};
 
@@ -276,13 +276,9 @@ async fn js_client() -> anyhow::Result<()> {
     serve_echo(
         async || wrpc_test::tcp_accept(&lis).await,
         |(tx, rx)| async move {
-            let mut lis = Listener::new(tx, rx);
-            while let Some((Header { instance, name }, srv)) = lis.accept().await? {
-                let Ok(fut) = echo::handle(&echo::Echo, &instance, &name, srv) else {
-                    bail!("`{instance}#{name}` is not exported");
-                };
-                fut.await?;
-            }
+            Listener::new(tx, rx)
+                .serve(&echo::Exports(echo::Echo))
+                .await?;
             Ok(())
         },
         &addr.to_string(),

@@ -295,14 +295,9 @@ where
             }
         },
     };
+    let exports = sync_bindgen::sync_server::Exports(handler);
     let serve = async |tx, rx| {
-        let mut lis = Listener::new(tx, rx);
-        while let Some((Header { instance, name }, srv)) = lis.accept().await? {
-            let Ok(fut) = sync_bindgen::sync_server::handle(&handler, &instance, &name, srv) else {
-                bail!("`{instance}#{name}` is not exported");
-            };
-            fut.await?;
-        }
+        Listener::new(tx, rx).serve(&exports).await?;
         anyhow::Ok(())
     };
     try_join!(
@@ -419,22 +414,10 @@ async fn assert_bindgen_async(
     try_join!(
         async {
             let (srv_tx, srv_rx) = accept.await.context("failed to accept")?;
-            spawn(async move {
-                let mut lis = Listener::new(srv_tx, srv_rx);
-                while let Some((Header { instance, name }, srv)) = lis.accept().await? {
-                    let Ok(fut) = async_bindgen::bindings::handle(
-                        &async_bindgen::Handler,
-                        &instance,
-                        &name,
-                        srv,
-                    ) else {
-                        bail!("`{instance}#{name}` is not exported");
-                    };
-                    fut.await?;
-                }
-                anyhow::Ok(())
-            })
-            .await?
+            let lis = Listener::new(srv_tx, srv_rx);
+            let exports = async_bindgen::bindings::Exports(async_bindgen::Handler);
+            let res = spawn(async move { lis.serve(&exports).await }).await?;
+            res.context("failed to serve")
         },
         async {
             let mut clt = Framed::new(tx, rx);
