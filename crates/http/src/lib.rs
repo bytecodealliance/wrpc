@@ -2,8 +2,9 @@
 
 //! wRPC HTTP transport
 //!
-//! Servers [accept] the invocation header of a request and serve its [IncomingRequest], such as
-//! in a hyper service:
+//! Servers [serve] requests with [`Exports`], such as those of generated bindings, and map a
+//! failure to a response status with [`error_status`]. For more control, they [accept] the
+//! invocation header of a request and serve its [IncomingRequest], such as in a hyper service:
 //!
 //! ```no_run
 //! # async fn run(
@@ -146,7 +147,7 @@ use bytes::{Bytes, BytesMut};
 use futures::channel::oneshot;
 use futures::{StreamExt as _, TryFutureExt as _, TryStreamExt as _};
 use http::header::CONTENT_TYPE;
-use http::{HeaderValue, Method, Uri};
+use http::{HeaderValue, Method, StatusCode, Uri};
 use http_body::{Frame, SizeHint};
 use http_body_util::combinators::{MapErr, UnsyncBoxBody};
 use http_body_util::{BodyDataStream, BodyExt};
@@ -155,9 +156,10 @@ use tokio::io::AsyncRead;
 use tokio_util::codec::{Decoder, Encoder, FramedRead};
 use tokio_util::io::StreamReader;
 use wrpc_core::{
-    Codec, Decode, Encode, FrameDecoder, FrameEncoder, FrameHeaderEncoder, FrameHeaderRef,
-    FrameRef, Header, HeaderDecodeError, HeaderDecoder, HeaderEncoder, HeaderRef, Invoke,
-    InvokeError, Receipt, Receive, ReceiveError, Serve, ServeError, Transmit, receive,
+    Codec, Decode, Encode, Exports, FrameDecodeError, FrameDecoder, FrameEncoder,
+    FrameHeaderEncoder, FrameHeaderRef, FrameRef, HandleError, Header, HeaderDecodeError,
+    HeaderDecoder, HeaderEncoder, HeaderRef, Invoke, InvokeError, Receipt, Receive, ReceiveError,
+    Serve, ServeError, Transmit, receive,
 };
 
 #[doc(inline)]
@@ -330,6 +332,46 @@ where
     let rx = rx.map_decoder(|_| FrameDecoder::default());
     let (response, ()) = http::Response::new(()).into_parts();
     Ok((header, IncomingRequest { rx, response }))
+}
+
+/// Serves the invocation of a request with `body` using `exports`, see [accept]
+///
+/// Callers respond to an error with its [`error_status`].
+pub async fn serve<T>(
+    body: T,
+    exports: impl Exports,
+) -> Result<http::Response<UnsyncBoxBody<Bytes, ServeError>>, HandleError>
+where
+    T: http_body::Body<Data: Send, Error: Into<Box<dyn core::error::Error + Send + Sync>>>
+        + Unpin
+        + Send
+        + 'static,
+{
+    let (header, req) = accept(body).await?;
+    let Ok(fut) = exports.handle(&header.instance, &header.name, req) else {
+        return Err(HandleError::NotExported(header));
+    };
+    let res = fut.await?;
+    Ok(res)
+}
+
+/// Response status for `err`: `404 Not Found` for [`HandleError::NotExported`],
+/// `400 Bad Request` for malformed requests and `500 Internal Server Error` otherwise, including
+/// I/O failures of the request body
+pub fn error_status(err: &HandleError) -> StatusCode {
+    match err {
+        HandleError::Header(HeaderDecodeError::Io(..))
+        | HandleError::Serve(ServeError::Request(ReceiveError::Frame(FrameDecodeError::Io(..)))) => {
+            StatusCode::INTERNAL_SERVER_ERROR
+        }
+        HandleError::Header(..) | HandleError::Serve(ServeError::Request(..)) => {
+            StatusCode::BAD_REQUEST
+        }
+        HandleError::NotExported(..) => StatusCode::NOT_FOUND,
+        HandleError::Serve(
+            ServeError::Unread | ServeError::Handler(..) | ServeError::Response(..),
+        ) => StatusCode::INTERNAL_SERVER_ERROR,
+    }
 }
 
 /// Client invoking functions with requests built from `parts`, sent by `service`, such as a
