@@ -892,21 +892,24 @@ async fn rust_http_bindgen_sync() -> anyhow::Result<()> {
 #[cfg(feature = "http")]
 #[test_log::test(tokio::test(flavor = "multi_thread"))]
 async fn rust_http_bindgen_async() -> anyhow::Result<()> {
+    use hyper::body::Incoming;
+    use hyper::server::conn::http2::Builder;
+    use hyper::service::service_fn;
+    use hyper_util::rt::{TokioExecutor, TokioIo};
     use wrpc::http::Client;
 
     wrpc_test::with_http2(
         async |stream| {
-            wrpc_test::serve_http(stream, |_, Header { instance, name }, srv| async move {
-                let Ok(fut) =
-                    async_bindgen::bindings::handle(&async_bindgen::Handler, &instance, &name, srv)
-                else {
-                    bail!("`{instance}#{name}` is not exported");
-                };
-                let res = fut.await?;
-                Ok(res)
-            })
-            .await
-            .context("failed to serve HTTP/2 connection")
+            let svc = service_fn(|req: http::Request<Incoming>| {
+                wrpc::http::serve(
+                    req.into_body(),
+                    async_bindgen::bindings::Exports(async_bindgen::Handler),
+                )
+            });
+            Builder::new(TokioExecutor::default())
+                .serve_connection(TokioIo::new(stream), svc)
+                .await
+                .context("failed to serve HTTP/2 connection")
         },
         |uri, mut sender| async move {
             let svc = tower::util::service_fn(move |req| sender.send_request(req));
