@@ -7,12 +7,10 @@ use clap::Parser;
 use futures::Stream;
 use rcgen::{CertifiedKey, generate_simple_self_signed};
 use rustls::pki_types::PrivatePkcs8KeyDer;
-use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::task::JoinSet;
 use tokio::{select, signal, spawn};
-use tracing::{debug, error, info, warn};
+use tracing::warn;
 use web_transport_quinn::{Request, ServerBuilder, SessionError, WebTransportError, quinn};
-use wrpc::{Header, Listener};
+use wrpc::Listener;
 
 mod bindings {
     wrpc::generate!({
@@ -47,20 +45,6 @@ impl bindings::exports::wrpc_examples::streams::handler::Handler for Server {
     }
 }
 
-async fn serve(
-    tx: impl AsyncWrite + Send + Unpin,
-    rx: impl AsyncRead + Send + Unpin,
-) -> anyhow::Result<()> {
-    let mut lis = Listener::new(tx, rx);
-    while let Some((Header { instance, name }, srv)) = lis.accept().await? {
-        let Ok(fut) = bindings::handle(&Server, &instance, &name, srv) else {
-            bail!("`{instance}#{name}` is not exported");
-        };
-        fut.await?;
-    }
-    Ok(())
-}
-
 async fn serve_conn(conn: quinn::Incoming) -> anyhow::Result<()> {
     let conn = conn.await.context("failed to accept QUIC connection")?;
     let req = Request::accept(conn)
@@ -77,10 +61,11 @@ async fn serve_conn(conn: quinn::Incoming) -> anyhow::Result<()> {
             Err(err) => return Err(err).context("failed to accept stream"),
         };
         spawn(async move {
-            if let Err(err) = serve(tx, rx).await {
+            if let Err(err) = Listener::new(tx, rx)
+                .serve(&bindings::Exports(Server))
+                .await
+            {
                 warn!(?err, "failed to serve stream");
-            } else {
-                info!("stream successfully served");
             }
         });
     }
@@ -109,26 +94,18 @@ async fn main() -> anyhow::Result<()> {
 
     let shutdown = signal::ctrl_c();
     let mut shutdown = pin!(shutdown);
-    let mut tasks = JoinSet::new();
     loop {
-        select! {
-            conn = quinn::Endpoint::accept(&ep) => {
-                let Some(conn) = conn else {
-                    bail!("endpoint closed");
-                };
-                debug!("connection accepted");
-                tasks.spawn(async move {
-                    if let Err(err) = serve_conn(conn).await {
-                        warn!(?err, "failed to serve connection");
-                    }
-                });
-            }
-            Some(res) = tasks.join_next() => {
-                if let Err(err) = res {
-                    error!(?err, "failed to join task");
-                }
-            }
+        let conn = select! {
+            conn = quinn::Endpoint::accept(&ep) => conn,
             res = &mut shutdown => return res.context("failed to listen for ^C"),
-        }
+        };
+        let Some(conn) = conn else {
+            bail!("endpoint closed");
+        };
+        spawn(async move {
+            if let Err(err) = serve_conn(conn).await {
+                warn!(?err, "failed to serve connection");
+            }
+        });
     }
 }
