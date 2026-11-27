@@ -103,7 +103,7 @@ impl LanguageMethods for Rust {
                 "ownership",
                 "runner-owning" | "runner-borrowing" | "runner-borrowing-duplicate-if-necessary",
             ) => true,
-            // `--enable-method-chaining` is not supported.
+            // `--chainable-methods` is not supported.
             ("method-chaining", "runner" | "test") => true,
             _ => self.should_fail_runtime(name),
         }

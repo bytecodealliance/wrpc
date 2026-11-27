@@ -760,6 +760,23 @@
 ///     // By default this set is empty.
 ///     additional_derives_ignore: ["foo", "bar"],
 ///
+///     // Extra attributes to emit on specific generated types (records, variants,
+///     // and enums), rather than on all types like `additional_derives`. A type
+///     // is selected by its fully qualified name, written as in `with`.
+///     //
+///     // By default this map is empty.
+///     additional_type_attributes: {
+///         "my:pkg/types/my-record": [#[derive(serde::Serialize)]],
+///     },
+///
+///     // Like `additional_type_attributes`, but for generated record fields and
+///     // enum/variant cases, selected by `<type-name>.member-name`.
+///     //
+///     // By default this map is empty.
+///     additional_member_attributes: {
+///         "my:pkg/types/my-record.my-field": [#[serde(rename = "mf")]],
+///     },
+///
 ///     // When generating bindings for interfaces that are not defined in the
 ///     // same package as `world`, this option can be used to either generate
 ///     // those bindings or point to already generated bindings.
@@ -874,7 +891,7 @@ pub use wit_bindgen_wrpc_rust_macro::generate;
 /// becomes supported — at which point the corresponding doctest will start
 /// failing because the code now compiles.
 ///
-/// The `enable_method_chaining` option is not supported (upstream #1586; wRPC
+/// The `chainable_methods` option is not supported (upstream #1586 and #1602; wRPC
 /// resource methods take the transport and handle explicitly and return
 /// futures, so there is no `self` to chain on):
 ///
@@ -892,7 +909,7 @@ pub use wit_bindgen_wrpc_rust_macro::generate;
 ///     }
 ///     "#,
 ///     generate_all,
-///     enable_method_chaining: true
+///     chainable_methods: ["all"]
 /// });
 /// ```
 ///

@@ -68,6 +68,14 @@ impl LanguageMethods for Go {
         runner
             .run_command(
                 Command::new("go")
+                    .args(["vet", "./..."])
+                    .current_dir(verify.bindings_dir),
+            )
+            .context("failed to vet generated Go bindings")?;
+
+        runner
+            .run_command(
+                Command::new("go")
                     .args(["build", "./..."])
                     .current_dir(verify.bindings_dir),
             )

@@ -3,7 +3,7 @@ use crate::{
     int_repr, to_rust_ident, to_upper_camel_case,
 };
 use heck::{ToKebabCase, ToShoutySnakeCase, ToUpperCamelCase};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt::Write as _;
 use std::mem;
 use wit_bindgen_core::wit_parser::{
@@ -1173,6 +1173,48 @@ where
         }
     }
 
+    /// Matching attributes, deduped in configured order. Selectors that matched
+    /// are recorded in `used` so `finish` can report the ones that did not.
+    fn matching_attrs(
+        entries: &[(String, String)],
+        used: &mut HashSet<String>,
+        matches: impl Fn(&str) -> bool,
+    ) -> Vec<String> {
+        let mut attrs = Vec::<String>::default();
+        for (sel, attr) in entries.iter().filter(|(sel, _)| matches(sel)) {
+            if !attrs.contains(attr) {
+                attrs.push(attr.clone());
+            }
+            used.insert(sel.clone());
+        }
+        attrs
+    }
+
+    fn additional_type_attrs(&mut self, type_name: &str) -> Vec<String> {
+        Self::matching_attrs(
+            &self.r#gen.opts.additional_type_attributes,
+            &mut self.r#gen.used_type_attr_selectors,
+            |sel| sel == type_name,
+        )
+    }
+
+    /// `member` is a record field or an enum/variant case, selected by
+    /// `<type-name>.<member>`. Member names contain no `.`, so the last one
+    /// separates the two halves.
+    fn additional_member_attrs(&mut self, type_name: &str, member: &str) -> Vec<String> {
+        Self::matching_attrs(
+            &self.r#gen.opts.additional_member_attributes,
+            &mut self.r#gen.used_member_attr_selectors,
+            |sel| sel.rsplit_once('.') == Some((type_name, member)),
+        )
+    }
+
+    fn push_attrs(&mut self, attrs: &[String]) {
+        for attr in attrs {
+            uwriteln!(self.src, "{attr}");
+        }
+    }
+
     fn print_rust_enum_debug<'b>(
         &mut self,
         name: &str,
@@ -1316,9 +1358,14 @@ impl<'a> wit_bindgen_core::InterfaceGenerator<'a> for InterfaceGenerator<'a> {
                 self.push_str(&derives.into_iter().collect::<Vec<_>>().join(", "));
                 self.push_str(")]\n");
             }
+            let type_name = full_wit_type_name(self.resolve, id);
+            let injected_attrs = self.additional_type_attrs(&type_name);
+            self.push_attrs(&injected_attrs);
             uwriteln!(self.src, "pub struct {name} {{");
             for Field { name, ty, docs, .. } in fields {
                 self.rustdoc(docs);
+                let attrs = self.additional_member_attrs(&type_name, name);
+                self.push_attrs(&attrs);
                 self.push_str("pub ");
                 self.push_str(&to_rust_ident(name));
                 self.push_str(": ");
@@ -1789,9 +1836,14 @@ mod {mod_name} {{
                 self.push_str(&derives.into_iter().collect::<Vec<_>>().join(", "));
                 self.push_str(")]\n");
             }
+            let type_name = full_wit_type_name(self.resolve, id);
+            let injected_attrs = self.additional_type_attrs(&type_name);
+            self.push_attrs(&injected_attrs);
             uwriteln!(self.src, "pub enum {name} {{");
             for Case { name, ty, .. } in cases {
                 self.rustdoc(docs);
+                let attrs = self.additional_member_attrs(&type_name, name);
+                self.push_attrs(&attrs);
                 self.push_str(&name.to_upper_camel_case());
                 if let Some(ty) = ty {
                     self.push_str("(");
@@ -2310,9 +2362,14 @@ mod {mod_name} {{
             self.push_str("#[derive(");
             self.push_str(&derives.into_iter().collect::<Vec<_>>().join(", "));
             self.push_str(")]\n");
+            let type_name = full_wit_type_name(self.resolve, id);
+            let injected_attrs = self.additional_type_attrs(&type_name);
+            self.push_attrs(&injected_attrs);
             uwriteln!(self.src, "pub enum {name} {{");
             for case in &enum_.cases {
                 self.rustdoc(&case.docs);
+                let case_attrs = self.additional_member_attrs(&type_name, &case.name);
+                self.push_attrs(&case_attrs);
                 self.push_str(&case.name.to_upper_camel_case());
                 self.push_str(",\n");
             }
