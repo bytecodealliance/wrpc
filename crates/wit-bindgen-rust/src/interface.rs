@@ -1318,6 +1318,12 @@ impl<'a> wit_bindgen_core::InterfaceGenerator<'a> for InterfaceGenerator<'a> {
             .iter()
             .cloned()
             .collect();
+        let type_name = full_wit_type_name(self.resolve, id);
+        let injected_attrs = self.additional_type_attrs(&type_name);
+        let field_attrs: Vec<Vec<String>> = fields
+            .iter()
+            .map(|f| self.additional_member_attrs(&type_name, &f.name))
+            .collect();
         if let Some(name) = self.name_of(id) {
             let is_async = is_async_tyid(self.resolve, id);
 
@@ -1358,14 +1364,11 @@ impl<'a> wit_bindgen_core::InterfaceGenerator<'a> for InterfaceGenerator<'a> {
                 self.push_str(&derives.into_iter().collect::<Vec<_>>().join(", "));
                 self.push_str(")]\n");
             }
-            let type_name = full_wit_type_name(self.resolve, id);
-            let injected_attrs = self.additional_type_attrs(&type_name);
             self.push_attrs(&injected_attrs);
             uwriteln!(self.src, "pub struct {name} {{");
-            for Field { name, ty, docs, .. } in fields {
+            for (Field { name, ty, docs, .. }, attrs) in fields.iter().zip(&field_attrs) {
                 self.rustdoc(docs);
-                let attrs = self.additional_member_attrs(&type_name, name);
-                self.push_attrs(&attrs);
+                self.push_attrs(attrs);
                 self.push_str("pub ");
                 self.push_str(&to_rust_ident(name));
                 self.push_str(": ");
@@ -1809,6 +1812,12 @@ mod {mod_name} {{
             .iter()
             .cloned()
             .collect();
+        let type_name = full_wit_type_name(self.resolve, id);
+        let injected_attrs = self.additional_type_attrs(&type_name);
+        let case_attrs: Vec<Vec<String>> = cases
+            .iter()
+            .map(|c| self.additional_member_attrs(&type_name, &c.name))
+            .collect();
         if let Some(name) = self.name_of(id) {
             let is_async = is_async_tyid(self.resolve, id);
 
@@ -1836,14 +1845,11 @@ mod {mod_name} {{
                 self.push_str(&derives.into_iter().collect::<Vec<_>>().join(", "));
                 self.push_str(")]\n");
             }
-            let type_name = full_wit_type_name(self.resolve, id);
-            let injected_attrs = self.additional_type_attrs(&type_name);
             self.push_attrs(&injected_attrs);
             uwriteln!(self.src, "pub enum {name} {{");
-            for Case { name, ty, docs, .. } in cases {
+            for (Case { name, ty, docs, .. }, attrs) in cases.iter().zip(&case_attrs) {
                 self.rustdoc(docs);
-                let attrs = self.additional_member_attrs(&type_name, name);
-                self.push_attrs(&attrs);
+                self.push_attrs(attrs);
                 self.push_str(&name.to_upper_camel_case());
                 if let Some(ty) = ty {
                     self.push_str("(");
@@ -2332,6 +2338,13 @@ mod {mod_name} {{
     fn type_enum(&mut self, id: TypeId, ty_name: &str, enum_: &Enum, docs: &Docs) {
         let info = self.info(id);
 
+        let type_name = full_wit_type_name(self.resolve, id);
+        let injected_attrs = self.additional_type_attrs(&type_name);
+        let case_attrs: Vec<Vec<String>> = enum_
+            .cases
+            .iter()
+            .map(|c| self.additional_member_attrs(&type_name, &c.name))
+            .collect();
         if let Some(name) = self.name_of(id) {
             self.rustdoc(docs);
             self.push_str("#[repr(");
@@ -2362,14 +2375,11 @@ mod {mod_name} {{
             self.push_str("#[derive(");
             self.push_str(&derives.into_iter().collect::<Vec<_>>().join(", "));
             self.push_str(")]\n");
-            let type_name = full_wit_type_name(self.resolve, id);
-            let injected_attrs = self.additional_type_attrs(&type_name);
             self.push_attrs(&injected_attrs);
             uwriteln!(self.src, "pub enum {name} {{");
-            for case in &enum_.cases {
+            for (case, attrs) in enum_.cases.iter().zip(&case_attrs) {
                 self.rustdoc(&case.docs);
-                let case_attrs = self.additional_member_attrs(&type_name, &case.name);
-                self.push_attrs(&case_attrs);
+                self.push_attrs(attrs);
                 self.push_str(&case.name.to_upper_camel_case());
                 self.push_str(",\n");
             }
