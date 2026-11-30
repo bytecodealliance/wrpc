@@ -83,5 +83,7 @@ async fn main() -> anyhow::Result<()> {
             Ok(())
         }
     )?;
+    session.close(0, b"");
+    session.closed().await;
     Ok(())
 }

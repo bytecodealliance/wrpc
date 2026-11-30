@@ -6,7 +6,7 @@ use std::sync::Arc;
 use anyhow::{Context as _, bail};
 use clap::Parser;
 use quinn::crypto::rustls::QuicServerConfig;
-use quinn::{Endpoint, Incoming, ServerConfig};
+use quinn::{ApplicationClose, ConnectionError, Endpoint, Incoming, ServerConfig};
 use rcgen::{CertifiedKey, generate_simple_self_signed};
 use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer};
 use rustls::version::TLS13;
@@ -58,7 +58,15 @@ async fn serve(
 async fn serve_conn(conn: Incoming) -> anyhow::Result<()> {
     let conn = conn.await.context("failed to establish QUIC connection")?;
     loop {
-        let (tx, rx) = conn.accept_bi().await.context("failed to accept stream")?;
+        let (tx, rx) = match conn.accept_bi().await {
+            Ok(stream) => stream,
+            Err(ConnectionError::ApplicationClosed(ApplicationClose { error_code, .. }))
+                if error_code.into_inner() == 0 =>
+            {
+                return Ok(());
+            }
+            Err(err) => return Err(err).context("failed to accept stream"),
+        };
         spawn(async move {
             if let Err(err) = serve(tx, rx).await {
                 warn!(?err, "failed to serve stream");

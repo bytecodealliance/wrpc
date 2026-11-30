@@ -14,7 +14,7 @@ use tokio::task::JoinSet;
 use tokio::{select, signal, spawn};
 use tracing::{debug, error, info, warn};
 use web_transport_quinn::quinn::crypto::rustls::QuicServerConfig;
-use web_transport_quinn::{Request, quinn};
+use web_transport_quinn::{Request, SessionError, WebTransportError, quinn};
 use wrpc::{Header, Listener};
 
 #[derive(Parser, Debug)]
@@ -51,7 +51,11 @@ async fn serve_conn(conn: quinn::Incoming) -> anyhow::Result<()> {
         .context("failed to establish WebTransport connection")?;
     let handler = wrpc_wasi_keyvalue_mem::Handler::default();
     loop {
-        let (tx, rx) = conn.accept_bi().await.context("failed to accept stream")?;
+        let (tx, rx) = match conn.accept_bi().await {
+            Ok(stream) => stream,
+            Err(SessionError::WebTransportError(WebTransportError::Closed(0, ..))) => return Ok(()),
+            Err(err) => return Err(err).context("failed to accept stream"),
+        };
         let handler = handler.clone();
         spawn(async move {
             if let Err(err) = serve(handler, tx, rx).await {

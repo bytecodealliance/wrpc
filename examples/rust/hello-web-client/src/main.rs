@@ -38,5 +38,7 @@ async fn main() -> anyhow::Result<()> {
         .await
         .context("failed to invoke `wrpc-examples.hello/handler.hello`")?;
     eprintln!("{hello}");
+    session.close(0, b"");
+    session.closed().await;
     Ok(())
 }
