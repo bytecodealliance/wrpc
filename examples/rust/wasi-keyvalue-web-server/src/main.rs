@@ -101,7 +101,10 @@ async fn main() -> anyhow::Result<()> {
     let mut tasks = JoinSet::new();
     loop {
         select! {
-            Some(conn) = ep.accept() => {
+            conn = ep.accept() => {
+                let Some(conn) = conn else {
+                    bail!("endpoint closed");
+                };
                 debug!("connection accepted");
                 let handler = handler.clone();
                 tasks.spawn(async move {
