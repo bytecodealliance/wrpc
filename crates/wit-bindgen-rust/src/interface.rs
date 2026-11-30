@@ -1790,7 +1790,7 @@ mod {mod_name} {{
                 self.push_str(")]\n");
             }
             uwriteln!(self.src, "pub enum {name} {{");
-            for Case { name, ty, .. } in cases {
+            for Case { name, ty, docs, .. } in cases {
                 self.rustdoc(docs);
                 self.push_str(&name.to_upper_camel_case());
                 if let Some(ty) = ty {
