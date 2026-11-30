@@ -28,7 +28,7 @@ use wasmtime::{Config, Engine, Memory, MemoryType, Store};
 use wasmtime_wasi::{WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 use wasmtime_wasi_http::{WasiHttpCtx, WasiHttpCtxView, WasiHttpView};
 use wrpc_core::{Codec, HeaderDecodeError, Listener};
-use wrpc_wasmtime::{Export, Exports, TupleDecoder, TupleEncoder, Val, lift, lower};
+use wrpc_wasmtime::{ComponentExports, Export, TupleDecoder, TupleEncoder, Val, lift, lower};
 
 mod tcp;
 
@@ -331,7 +331,7 @@ async fn serve_conn(
     mut conn: Conn,
     max_len: u32,
     instance: Instance,
-    exports: &Exports,
+    exports: &ComponentExports,
     guest: &[ResourceType],
 ) -> anyhow::Result<()> {
     loop {
@@ -371,7 +371,7 @@ pub async fn serve(
     workload: &str,
 ) -> anyhow::Result<()> {
     let (pre, engine, guest) = instantiate_pre(workload).await?;
-    let exports = Exports::new(pre.component())?;
+    let exports = ComponentExports::new(pre.component())?;
     let mut store = new_store(&engine, envs);
     let instance = pre
         .instantiate_async(&mut store)
