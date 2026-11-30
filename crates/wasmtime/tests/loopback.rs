@@ -26,7 +26,7 @@ use wrpc_core::{
     Listener, Receive as _, ReceiveError, invoke,
 };
 use wrpc_test::serve_until;
-use wrpc_wasmtime::{Export, Exports, TupleDecoder, TupleEncoder, Val, lift, lower};
+use wrpc_wasmtime::{ComponentExports, Export, TupleDecoder, TupleEncoder, Val, lift, lower};
 
 /// Resources by the index their handles carry
 type Ctx = Vec<ResourceAny>;
@@ -63,7 +63,7 @@ async fn call(
 struct Guest<'a> {
     store: &'a Accessor<Ctx>,
     instance: Instance,
-    exports: Exports,
+    exports: ComponentExports,
 }
 
 async fn with_store(
@@ -78,7 +78,7 @@ async fn with_store(
             .instantiate_async(&mut store, &component)
             .await
             .map_err(anyhow::Error::from)?;
-        let exports = Exports::new(&component)?;
+        let exports = ComponentExports::new(&component)?;
         store
             .run_concurrent(async |store| {
                 f(
@@ -130,7 +130,12 @@ async fn serve_conn_shared(
 
 async fn with_pre(
     wat: &str,
-    f: impl AsyncFnOnce(SocketAddr, TcpListener, &InstancePre<Ctx>, &Exports) -> anyhow::Result<()>,
+    f: impl AsyncFnOnce(
+        SocketAddr,
+        TcpListener,
+        &InstancePre<Ctx>,
+        &ComponentExports,
+    ) -> anyhow::Result<()>,
 ) -> anyhow::Result<()> {
     wrpc_test::serve_tcp(async |addr, srv| {
         let engine = wasmtime::Engine::default();
@@ -138,7 +143,7 @@ async fn with_pre(
         let pre = Linker::new(&engine)
             .instantiate_pre(&component)
             .map_err(anyhow::Error::from)?;
-        let exports = Exports::new(&component)?;
+        let exports = ComponentExports::new(&component)?;
         f(addr, srv, &pre, &exports).await
     })
     .await
@@ -146,7 +151,7 @@ async fn with_pre(
 
 async fn serve_conn(
     pre: &InstancePre<Ctx>,
-    exports: &Exports,
+    exports: &ComponentExports,
     tx: OwnedWriteHalf,
     rx: OwnedReadHalf,
 ) -> anyhow::Result<()> {

@@ -1,6 +1,6 @@
 use wasmtime::Engine;
 use wasmtime::component::Component;
-use wrpc_wasmtime::{Exports, ExportsError};
+use wrpc_wasmtime::{ComponentExports, ComponentExportsError};
 
 #[test]
 fn instance_names() -> anyhow::Result<()> {
@@ -19,7 +19,7 @@ fn instance_names() -> anyhow::Result<()> {
             (export "ns:pkg/d@1.0.0-rc.1" (instance $x))
         )"#,
     )?;
-    let exports = Exports::new(&component)?;
+    let exports = ComponentExports::new(&component)?;
     for instance in [
         "foo",
         "ns:pkg/a@1",
@@ -47,8 +47,8 @@ fn instance_name_collision() -> anyhow::Result<()> {
             (export "ns:pkg/a@1.2.0" (instance $x))
         )"#,
     )?;
-    let err = Exports::new(&component).unwrap_err();
-    let ExportsError::Conflict {
+    let err = ComponentExports::new(&component).unwrap_err();
+    let ComponentExportsError::Conflict {
         instance,
         first,
         second,

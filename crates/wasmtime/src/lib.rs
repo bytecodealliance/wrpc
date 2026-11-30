@@ -9,8 +9,8 @@
 //! and out of it by [`lower`]. The encoders also encode borrowed [`wasmtime::component::Val`]s
 //! without resources, `future`s and `stream`s.
 //!
-//! [`Exports`] looks up the component function export by the instance and function names of the
-//! invocation. The host owns the I/O, stores, instances and resource handles and calls the
+//! [`ComponentExports`] looks up the component function export by the instance and function names
+//! of the invocation. The host owns the I/O, stores, instances and resource handles and calls the
 //! function, for example, it instantiates the component for each invocation or serves all
 //! connections in one instance from a single `run_concurrent` event loop, which guest-exported
 //! resources require.

@@ -47,7 +47,7 @@ pub struct Export {
 
 /// Error of collecting the function exports of a component
 #[derive(Debug)]
-pub enum ExportsError {
+pub enum ComponentExportsError {
     /// An export listed by the component type has no export index
     NotFound(Box<str>),
     /// Two exports map to the same instance name, such as `a:b/c@1.0.0` and `a:b/c@1.1.0`
@@ -61,7 +61,7 @@ pub enum ExportsError {
     },
 }
 
-impl fmt::Display for ExportsError {
+impl fmt::Display for ComponentExportsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NotFound(name) => write!(f, "export `{name}` not found"),
@@ -77,30 +77,30 @@ impl fmt::Display for ExportsError {
     }
 }
 
-impl Error for ExportsError {}
+impl Error for ComponentExportsError {}
 
 /// Function exports of a component by the instance and function names invocations of them carry
 #[derive(Clone, Debug)]
-pub struct Exports(HashMap<Box<str>, HashMap<Box<str>, Export>>);
+pub struct ComponentExports(HashMap<Box<str>, HashMap<Box<str>, Export>>);
 
-impl Exports {
+impl ComponentExports {
     /// Collects the function exports of `component`
     ///
     /// # Errors
     ///
     /// Returns an error if an export cannot be looked up or if two exports map to the same
     /// instance name
-    pub fn new(component: &Component) -> Result<Self, ExportsError> {
+    pub fn new(component: &Component) -> Result<Self, ComponentExportsError> {
         let engine = component.engine();
         let mut exports = HashMap::<Box<str>, HashMap<Box<str>, Export>>::default();
         let mut insert = |instance: &str,
                           instance_idx: Option<&ComponentExportIndex>,
                           name: &str,
                           ty: types::ComponentFunc|
-         -> Result<(), ExportsError> {
+         -> Result<(), ComponentExportsError> {
             let idx = component
                 .get_export_index(instance_idx, name)
-                .ok_or_else(|| ExportsError::NotFound(name.into()))?;
+                .ok_or_else(|| ComponentExportsError::NotFound(name.into()))?;
             let params: Arc<[_]> = ty.params().map(|(.., ty)| ty).collect();
             debug!(instance, name, "collected function export");
             exports.entry(instance.into()).or_default().insert(
@@ -121,10 +121,10 @@ impl Exports {
                 types::ComponentItem::ComponentInstance(ty) => {
                     let idx = component
                         .get_export_index(None, name)
-                        .ok_or_else(|| ExportsError::NotFound(name.into()))?;
+                        .ok_or_else(|| ComponentExportsError::NotFound(name.into()))?;
                     let instance = instance_name(name);
                     if let Some(prev) = instances.insert(instance.clone(), name) {
-                        return Err(ExportsError::Conflict {
+                        return Err(ComponentExportsError::Conflict {
                             instance: instance.into(),
                             first: prev.into(),
                             second: name.into(),
