@@ -108,7 +108,10 @@ async fn main() -> anyhow::Result<()> {
     let mut tasks = JoinSet::new();
     loop {
         select! {
-            Some(conn) = quinn::Endpoint::accept(&ep) => {
+            conn = quinn::Endpoint::accept(&ep) => {
+                let Some(conn) = conn else {
+                    bail!("endpoint closed");
+                };
                 debug!("connection accepted");
                 tasks.spawn(async move {
                     if let Err(err) = serve_conn(conn).await {

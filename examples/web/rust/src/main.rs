@@ -5,7 +5,7 @@ use core::time::Duration;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use anyhow::Context as _;
+use anyhow::{Context as _, bail};
 use axum::Router;
 use axum::http::header::CONTENT_TYPE;
 use axum::response::Html;
@@ -640,7 +640,10 @@ export const PORT = "{port}"
                 trace!("HTTP serving stopped");
                 return res.context("failed to serve HTTP");
             }
-            Some(conn) = ep.accept() => {
+            conn = ep.accept() => {
+                let Some(conn) = conn else {
+                    bail!("endpoint closed");
+                };
                 debug!("connection accepted");
                 let handler = handler.clone();
                 tasks.spawn(async move {
