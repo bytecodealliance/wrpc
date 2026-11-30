@@ -39,9 +39,11 @@ async fn serve(
     Ok(())
 }
 
-async fn serve_conn(conn: Incoming) -> anyhow::Result<()> {
+async fn serve_conn(
+    handler: wrpc_wasi_keyvalue_mem::Handler,
+    conn: Incoming,
+) -> anyhow::Result<()> {
     let conn = conn.await.context("failed to establish QUIC connection")?;
-    let handler = wrpc_wasi_keyvalue_mem::Handler::default();
     loop {
         let (tx, rx) = conn.accept_bi().await.context("failed to accept stream")?;
         let handler = handler.clone();
@@ -84,6 +86,7 @@ async fn main() -> anyhow::Result<()> {
     let ep = Endpoint::server(ServerConfig::with_crypto(Arc::new(conf)), addr)
         .context("failed to create server endpoint")?;
 
+    let handler = wrpc_wasi_keyvalue_mem::Handler::default();
     let shutdown = signal::ctrl_c();
     let mut shutdown = pin!(shutdown);
     let mut tasks = JoinSet::new();
@@ -91,8 +94,9 @@ async fn main() -> anyhow::Result<()> {
         select! {
             Some(conn) = ep.accept() => {
                 debug!("connection accepted");
+                let handler = handler.clone();
                 tasks.spawn(async move {
-                    if let Err(err) = serve_conn(conn).await {
+                    if let Err(err) = serve_conn(handler, conn).await {
                         warn!(?err, "failed to serve connection");
                     }
                 });

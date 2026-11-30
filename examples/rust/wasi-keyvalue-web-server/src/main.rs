@@ -40,7 +40,10 @@ async fn serve(
     Ok(())
 }
 
-async fn serve_conn(conn: quinn::Incoming) -> anyhow::Result<()> {
+async fn serve_conn(
+    handler: wrpc_wasi_keyvalue_mem::Handler,
+    conn: quinn::Incoming,
+) -> anyhow::Result<()> {
     let conn = conn.await.context("failed to accept QUIC connection")?;
     let req = Request::accept(conn)
         .await
@@ -49,7 +52,6 @@ async fn serve_conn(conn: quinn::Incoming) -> anyhow::Result<()> {
         .ok()
         .await
         .context("failed to establish WebTransport connection")?;
-    let handler = wrpc_wasi_keyvalue_mem::Handler::default();
     loop {
         let (tx, rx) = conn.accept_bi().await.context("failed to accept stream")?;
         let handler = handler.clone();
@@ -93,6 +95,7 @@ async fn main() -> anyhow::Result<()> {
     conf.transport_config(Arc::new(transport));
     let ep = quinn::Endpoint::server(conf, addr).context("failed to create server endpoint")?;
 
+    let handler = wrpc_wasi_keyvalue_mem::Handler::default();
     let shutdown = signal::ctrl_c();
     let mut shutdown = pin!(shutdown);
     let mut tasks = JoinSet::new();
@@ -100,8 +103,9 @@ async fn main() -> anyhow::Result<()> {
         select! {
             Some(conn) = ep.accept() => {
                 debug!("connection accepted");
+                let handler = handler.clone();
                 tasks.spawn(async move {
-                    if let Err(err) = serve_conn(conn).await {
+                    if let Err(err) = serve_conn(handler, conn).await {
                         warn!(?err, "failed to serve connection");
                     }
                 });
