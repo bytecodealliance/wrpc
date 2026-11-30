@@ -659,10 +659,9 @@ export const PORT = "{port}"
                 http_shutdown.notify_waiters();
                 ep.close(quinn::VarInt::from_u32(0), b"shutdown");
                 ep.wait_idle().await;
-                // wait for all WebTransport invocations to complete
                 while let Some(res) = tasks.join_next().await {
                     if let Err(err) = res {
-                        error!(?err, "failed to WebTransport invocation task");
+                        error!(?err, "failed to join WebTransport connection task");
                     }
                 }
                 http.await.context("HTTP server failed")?;
