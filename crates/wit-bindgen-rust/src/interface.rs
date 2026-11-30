@@ -1840,7 +1840,7 @@ mod {mod_name} {{
             let injected_attrs = self.additional_type_attrs(&type_name);
             self.push_attrs(&injected_attrs);
             uwriteln!(self.src, "pub enum {name} {{");
-            for Case { name, ty, .. } in cases {
+            for Case { name, ty, docs, .. } in cases {
                 self.rustdoc(docs);
                 let attrs = self.additional_member_attrs(&type_name, name);
                 self.push_attrs(&attrs);
