@@ -656,7 +656,7 @@ export const PORT = "{port}"
             }
             res = &mut shutdown => {
                 trace!("^C received");
-                http_shutdown.notify_waiters();
+                http_shutdown.notify_one();
                 ep.close(quinn::VarInt::from_u32(0), b"shutdown");
                 ep.wait_idle().await;
                 // wait for all WebTransport invocations to complete
