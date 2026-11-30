@@ -30,7 +30,7 @@ use tracing_subscriber::layer::SubscriberExt as _;
 use tracing_subscriber::util::SubscriberInitExt as _;
 use url::Url;
 use uuid::Uuid;
-use web_transport_quinn::Request;
+use web_transport_quinn::{Request, SessionError, WebTransportError};
 use wrpc::{Framed, Header, Listener, ResourceBorrow, ResourceOwn};
 use wrpc_wasi_keyvalue::exports::wasi::keyvalue::store;
 
@@ -497,7 +497,14 @@ async fn serve_conn(handler: Handler, conn: quinn::Incoming) -> anyhow::Result<(
         .await
         .context("failed to establish WebTransport connection")?;
     loop {
-        let (tx, rx) = conn.accept_bi().await.context("failed to accept stream")?;
+        let (tx, rx) = match conn.accept_bi().await {
+            Ok(stream) => stream,
+            Err(
+                SessionError::WebTransportError(WebTransportError::Closed(0, ..))
+                | SessionError::ConnectionError(quinn::ConnectionError::LocallyClosed),
+            ) => return Ok(()),
+            Err(err) => return Err(err).context("failed to accept stream"),
+        };
         let handler = handler.clone();
         spawn(async move {
             let mut lis = Listener::new(tx, rx);

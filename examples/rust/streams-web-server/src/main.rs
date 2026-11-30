@@ -11,7 +11,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::task::JoinSet;
 use tokio::{select, signal, spawn};
 use tracing::{debug, error, info, warn};
-use web_transport_quinn::{Request, ServerBuilder, quinn};
+use web_transport_quinn::{Request, ServerBuilder, SessionError, WebTransportError, quinn};
 use wrpc::{Header, Listener};
 
 mod bindings {
@@ -71,7 +71,11 @@ async fn serve_conn(conn: quinn::Incoming) -> anyhow::Result<()> {
         .await
         .context("failed to establish WebTransport connection")?;
     loop {
-        let (tx, rx) = conn.accept_bi().await.context("failed to accept stream")?;
+        let (tx, rx) = match conn.accept_bi().await {
+            Ok(stream) => stream,
+            Err(SessionError::WebTransportError(WebTransportError::Closed(0, ..))) => return Ok(()),
+            Err(err) => return Err(err).context("failed to accept stream"),
+        };
         spawn(async move {
             if let Err(err) = serve(tx, rx).await {
                 warn!(?err, "failed to serve stream");

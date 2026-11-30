@@ -121,5 +121,7 @@ async fn main() -> anyhow::Result<()> {
         println!("key: {key}");
     }
 
+    connection.close(0u32.into(), b"");
+    ep.wait_idle().await;
     Ok(())
 }

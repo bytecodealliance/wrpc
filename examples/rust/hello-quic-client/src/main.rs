@@ -96,5 +96,7 @@ async fn main() -> anyhow::Result<()> {
         .context("failed to invoke `wrpc-examples.hello/handler.hello`")?;
     eprintln!("{hello}");
 
+    connection.close(0u32.into(), b"");
+    ep.wait_idle().await;
     Ok(())
 }

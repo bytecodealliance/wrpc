@@ -138,5 +138,7 @@ async fn main() -> anyhow::Result<()> {
             Ok(())
         }
     )?;
+    connection.close(0u32.into(), b"");
+    ep.wait_idle().await;
     Ok(())
 }
