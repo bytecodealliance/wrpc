@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"log"
@@ -42,9 +43,13 @@ func serve(ctx context.Context, conn net.Conn, h *app.Handler) {
 }
 
 func run() error {
-	l, err := net.Listen("tcp", "[::1]:7761")
+	addr := "[::1]:7761"
+	if flag.NArg() > 0 {
+		addr = flag.Arg(0)
+	}
+	l, err := net.Listen("tcp", addr)
 	if err != nil {
-		return fmt.Errorf("failed to listen on TCP socket: %w", err)
+		return fmt.Errorf("failed to listen on `%s`: %w", addr, err)
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -72,6 +77,7 @@ func run() error {
 }
 
 func main() {
+	flag.Parse()
 	if err := run(); err != nil {
 		log.Fatal(err)
 	}
