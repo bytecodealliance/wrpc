@@ -43,6 +43,8 @@ The following commands must pass before a pull request can get merged:
 - `cargo doc --workspace`
 - `cargo test --workspace`
 
+CI also builds and runs every example with `cargo test --features test-examples --test examples`, which takes over a minute. Run it when changing the examples.
+
 We encourage contributors to additionally run:
 ```
 cargo clippy --fix --allow-dirty --allow-staged --all-targets --workspace -- -Wclippy::pedantic
