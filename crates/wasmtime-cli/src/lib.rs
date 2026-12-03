@@ -251,6 +251,7 @@ async fn instantiate_pre(
 fn new_store(
     engine: &Engine,
     envs: impl IntoIterator<Item = (impl AsRef<str>, impl AsRef<str>)>,
+    args: impl IntoIterator<Item = impl AsRef<str>>,
 ) -> Store<Ctx> {
     let mut wasi = WasiCtxBuilder::new();
     wasi.inherit_env()
@@ -259,7 +260,10 @@ fn new_store(
         .allow_ip_name_lookup(true)
         .allow_tcp(true)
         .allow_udp(true)
-        .args(&["reactor.wasm"]);
+        .arg("reactor.wasm");
+    for arg in args {
+        wasi.arg(arg);
+    }
     for (k, v) in envs {
         wasi.env(k, v);
     }
@@ -369,10 +373,11 @@ pub async fn serve(
     max_len: u32,
     envs: Vec<(Box<str>, Box<str>)>,
     workload: &str,
+    args: Vec<Box<str>>,
 ) -> anyhow::Result<()> {
     let (pre, engine, guest) = instantiate_pre(workload).await?;
     let exports = ComponentExports::new(pre.component())?;
-    let mut store = new_store(&engine, envs);
+    let mut store = new_store(&engine, envs, args);
     let instance = pre
         .instantiate_async(&mut store)
         .await
