@@ -17,7 +17,7 @@ runs:
         accept-flake-config = true
         fallback = true
 
-  - uses: cachix/cachix-action@v17
+  - uses: cachix/cachix-action@v18
     continue-on-error: true
     with:
       name: bytecodealliance
