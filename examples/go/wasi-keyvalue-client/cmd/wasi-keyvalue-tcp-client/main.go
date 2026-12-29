@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"log"
 	"net"
@@ -11,6 +12,9 @@ import (
 
 func run() error {
 	addr := "[::1]:7761"
+	if flag.NArg() > 0 {
+		addr = flag.Arg(0)
+	}
 	conn, err := net.Dial("tcp", addr)
 	if err != nil {
 		return fmt.Errorf("failed to connect to `%s`: %w", addr, err)
@@ -20,6 +24,7 @@ func run() error {
 }
 
 func main() {
+	flag.Parse()
 	if err := run(); err != nil {
 		log.Fatal(err)
 	}

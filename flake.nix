@@ -89,6 +89,7 @@
         clippy.workspace = true;
 
         test.allTargets = true;
+        test.features = ["test-examples"];
         test.workspace = true;
 
         buildOverrides = {

@@ -37,6 +37,10 @@ pub struct ServeArgs {
 
     /// Path or URL to Wasm reactor component
     workload: Box<str>,
+
+    /// Arguments to pass to the component
+    #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+    args: Vec<Box<str>>,
 }
 
 fn parse_env(s: &str) -> anyhow::Result<(Box<str>, Box<str>)> {
@@ -54,12 +58,13 @@ pub async fn handle_serve(
         export,
         envs,
         ref workload,
+        args,
     }: ServeArgs,
 ) -> anyhow::Result<()> {
     let lis = tokio::net::TcpListener::bind(&export)
         .await
         .with_context(|| format!("failed to bind TCP listener on `{export}`"))?;
-    crate::serve(lis, *timeout, max_len, envs, workload).await
+    crate::serve(lis, *timeout, max_len, envs, workload, args).await
 }
 
 #[instrument(level = "trace", ret(level = "trace"))]

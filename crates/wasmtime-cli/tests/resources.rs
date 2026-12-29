@@ -59,6 +59,7 @@ async fn invalid_resource_handles() -> anyhow::Result<()> {
         u32::MAX,
         Vec::default(),
         workload,
+        Vec::default(),
     );
     let clt = async {
         let mut clt = connect().await?;

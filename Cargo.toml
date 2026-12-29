@@ -55,6 +55,7 @@ h2 = ["http", "wrpc-http/h2"]
 wasmtime = ["dep:wrpc-wasmtime"]
 wasmtime-async = ["wrpc-wasmtime?/async"]
 wave = ["dep:wrpc-wave"]
+test-examples = ["bin-wasmtime"]
 
 [[bin]]
 name = "wit-bindgen-wrpc"
